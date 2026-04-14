@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Biometric Authorization System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @keyframes scan {
+            0% { transform: translateY(-100%); opacity: 0; }
+            50% { opacity: 1; }
+            100% { transform: translateY(100%); opacity: 0; }
+        }
+        .scanner-line {
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #3b82f6, transparent);
+            animation: scan 2s linear infinite;
+        }
+        .fingerprint-active {
+            filter: drop-shadow(0 0 15px #3b82f6);
+            transition: all 0.3s ease;
+        }
+        .glass {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .status-dot {
+            height: 10px;
+            width: 10px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .pulse {
+            animation: pulse-animation 2s infinite;
+        }
+        @keyframes pulse-animation {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center font-sans overflow-hidden">
+
+    <div id="app" class="w-full max-w-4xl p-6 grid grid-cols-1 md:grid-cols-2 gap-8">
+        
+        <!-- Left Panel: Biometric Interface -->
+        <div class="glass rounded-3xl p-8 relative flex flex-col items-center justify-center">
+            <div class="absolute top-4 left-4 flex items-center gap-2">
+                <div class="status-dot bg-blue-500 pulse"></div>
+                <span class="text-xs font-mono text-blue-400">SYSTEM ACTIVE: v4.2.0</span>
+            </div>
+
+            <!-- Display Area -->
+            <div id="main-display" class="w-full h-64 border border-slate-700 rounded-2xl mb-8 relative overflow-hidden bg-slate-900 flex items-center justify-center">
+                <!-- Face Scan UI -->
+                <div id="face-ui" class="hidden flex flex-col items-center">
+                    <div class="w-40 h-40 rounded-full border-4 border-dashed border-blue-500 flex items-center justify-center relative">
+                        <i class="fa-solid fa-user-shield text-5xl text-blue-500"></i>
+                        <div class="scanner-line absolute w-full top-0"></div>
+                    </div>
+                    <p class="mt-4 text-sm font-mono text-blue-400">REAL-TIME FACIAL MAPPING...</p>
+                </div>
+
+                <!-- Voice UI -->
+                <div id="voice-ui" class="hidden flex flex-col items-center w-full px-8">
+                    <div class="flex items-end justify-center gap-1 h-20 mb-4" id="audio-visualizer">
+                        <!-- Bars added by JS -->
+                    </div>
+                    <p class="text-sm font-mono text-cyan-400">ANALYZING VOICE PRINT...</p>
+                </div>
+
+                <!-- Fingerprint UI -->
+                <div id="finger-ui" class="hidden flex flex-col items-center">
+                    <div id="finger-target" class="w-32 h-32 flex items-center justify-center rounded-2xl border-2 border-slate-700 cursor-pointer hover:bg-slate-800 transition-all">
+                        <i class="fa-solid fa-fingerprint text-6xl text-slate-500 transition-all" id="fp-icon"></i>
+                    </div>
+                    <p class="mt-4 text-sm font-mono text-slate-400">HOLD TO SCAN BIOMETRIC</p>
+                </div>
+
+                <!-- Initial State -->
+                <div id="idle-ui" class="flex flex-col items-center">
+                    <i class="fa-solid fa-lock text-5xl text-slate-700 mb-4"></i>
+                    <p class="text-slate-500 font-mono">SELECT PROTOCOL</p>
+                </div>
+            </div>
+
+            <!-- Controls -->
+            <div class="grid grid-cols-3 gap-4 w-full">
+                <button onclick="switchMode('face')" class="p-4 rounded-xl bg-slate-800 hover:bg-blue-900 border border-slate-700 transition-all flex flex-col items-center gap-2">
+                    <i class="fa-solid fa-camera"></i>
+                    <span class="text-[10px] uppercase font-bold tracking-widest">Face</span>
+                </button>
+                <button onclick="switchMode('voice')" class="p-4 rounded-xl bg-slate-800 hover:bg-blue-900 border border-slate-700 transition-all flex flex-col items-center gap-2">
+                    <i class="fa-solid fa-microphone"></i>
+                    <span class="text-[10px] uppercase font-bold tracking-widest">Voice</span>
+                </button>
+                <button onclick="switchMode('finger')" class="p-4 rounded-xl bg-slate-800 hover:bg-blue-900 border border-slate-700 transition-all flex flex-col items-center gap-2">
+                    <i class="fa-solid fa-fingerprint"></i>
+                    <span class="text-[10px] uppercase font-bold tracking-widest">Touch</span>
+                </button>
+            </div>
+
+            <div id="auth-result" class="mt-8 text-center hidden">
+                <div id="result-status" class="px-6 py-2 rounded-full font-mono font-bold text-sm"></div>
+            </div>
+        </div>
+
+        <!-- Right Panel: AI Insights & Logs -->
+        <div class="flex flex-col gap-4">
+            <div class="glass rounded-3xl p-6 flex-1 flex flex-col">
+                <h3 class="font-mono text-blue-400 text-sm mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-brain"></i> AI SECURITY AGENT
+                </h3>
+                <div id="ai-output" class="text-sm text-slate-300 leading-relaxed font-serif overflow-y-auto max-h-64 pr-2">
+                    System standby. Select a biometric method to initiate AI-powered threat analysis and verification protocols.
+                </div>
+                <div id="loading-ai" class="hidden mt-4 flex items-center gap-2 text-xs text-blue-500">
+                    <i class="fa-solid fa-circle-notch fa-spin"></i> Gemini Pro Analyzing Security Context...
+                </div>
+            </div>
+
+            <div class="glass rounded-3xl p-6 h-48">
+                <h3 class="font-mono text-slate-500 text-xs mb-2 uppercase tracking-widest">DevOps Audit Log</h3>
+                <div id="logs" class="font-mono text-[10px] text-slate-500 overflow-y-auto h-32 space-y-1">
+                    <div>[09:00:01] System boot initialized...</div>
+                    <div>[09:00:02] Kernel verified. Multi-modal biometrics ready.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const apiKey = ""; // Environment provided
+        let currentMode = 'idle';
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'biosecure-sys';
+
+        // UI Element Selectors
+        const uiMap = {
+            face: document.getElementById('face-ui'),
+            voice: document.getElementById('voice-ui'),
+            finger: document.getElementById('finger-ui'),
+            idle: document.getElementById('idle-ui')
+        };
+        const aiOutput = document.getElementById('ai-output');
+        const loader = document.getElementById('loading-ai');
+        const logs = document.getElementById('logs');
+        const resultArea = document.getElementById('auth-result');
+        const resultStatus = document.getElementById('result-status');
+
+        function addLog(msg) {
+            const div = document.createElement('div');
+            div.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+            logs.prepend(div);
+        }
+
+        function switchMode(mode) {
+            currentMode = mode;
+            Object.values(uiMap).forEach(el => el.classList.add('hidden'));
+            uiMap[mode].classList.remove('hidden');
+            resultArea.classList.add('hidden');
+            addLog(`Switched to ${mode.toUpperCase()} protocol.`);
+            
+            if(mode === 'voice') initVoiceVisualizer();
+            if(mode === 'finger') resetFingerprint();
+        }
+
+        // --- Gemini Integration Logic ---
+        async function askAI(prompt) {
+            loader.classList.remove('hidden');
+            aiOutput.style.opacity = '0.5';
+
+            try {
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }],
+                        systemInstruction: { 
+                            parts: [{ text: "You are a specialized Security & DevOps AI assistant. Provide concise, high-level analysis of biometric authentication attempts, threat mitigation, and secure cloud infrastructure practices. Use a professional, slightly 'cyber' tone." }] 
+                        }
+                    })
+                });
+
+                const data = await response.json();
+                const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "Verification processing... system stable.";
+                aiOutput.innerHTML = text;
+            } catch (error) {
+                aiOutput.innerText = "Security node offline. Fallback to local heuristic analysis.";
+            } finally {
+                loader.classList.add('hidden');
+                aiOutput.style.opacity = '1';
+            }
+        }
+
+        // --- Mock Biometric Actions ---
+        
+        // Fingerprint Interaction
+        const fpBtn = document.getElementById('finger-target');
+        const fpIcon = document.getElementById('fp-icon');
+        let fpTimer;
+
+        fpBtn.onmousedown = () => {
+            if(currentMode !== 'finger') return;
+            fpIcon.classList.add('fingerprint-active', 'text-blue-500');
+            addLog("Scanning fingerprint ridges...");
+            fpTimer = setTimeout(() => finalizeAuth('finger'), 2000);
+        };
+
+        fpBtn.onmouseup = fpBtn.onmouseleave = () => {
+            if(currentMode !== 'finger') return;
+            clearTimeout(fpTimer);
+            resetFingerprint();
+        };
+
+        function resetFingerprint() {
+            fpIcon.classList.remove('fingerprint-active', 'text-blue-500');
+            fpIcon.classList.add('text-slate-500');
+        }
+
+        // Voice Visualizer Mock
+        function initVoiceVisualizer() {
+            const container = document.getElementById('audio-visualizer');
+            container.innerHTML = '';
+            for(let i=0; i<20; i++) {
+                const bar = document.createElement('div');
+                bar.className = 'w-1 bg-cyan-500 transition-all duration-100';
+                bar.style.height = Math.random() * 100 + '%';
+                container.appendChild(bar);
+            }
+            const interval = setInterval(() => {
+                if(currentMode !== 'voice') { clearInterval(interval); return; }
+                container.childNodes.forEach(bar => {
+                    bar.style.height = Math.random() * 80 + 20 + '%';
+                });
+            }, 150);
+
+            setTimeout(() => finalizeAuth('voice'), 3000);
+        }
+
+        // Face Verification simulation
+        setInterval(() => {
+            if(currentMode === 'face') {
+                if(Math.random() > 0.95) finalizeAuth('face');
+            }
+        }, 1000);
+
+        function finalizeAuth(type) {
+            resultArea.classList.remove('hidden');
+            const isSuccess = Math.random() > 0.1; // 90% success rate for demo
+
+            if(isSuccess) {
+                resultStatus.className = "px-6 py-2 rounded-full font-mono font-bold text-sm bg-green-900/50 text-green-400 border border-green-500";
+                resultStatus.innerText = "ACCESS GRANTED - IDENTITY CONFIRMED";
+                addLog(`Success: ${type} authentication match found.`);
+                askAI(`Analyse a successful ${type} biometric verification. What are the DevOps security implications for storing these biometric hashes in a cloud-native Kubernetes environment?`);
+            } else {
+                resultStatus.className = "px-6 py-2 rounded-full font-mono font-bold text-sm bg-red-900/50 text-red-400 border border-red-500";
+                resultStatus.innerText = "ACCESS DENIED - MISMATCH DETECTED";
+                addLog(`Security Alert: ${type} verification failed.`);
+                askAI(`Analyse a failed ${type} authentication attempt. What automated CI/CD security response should be triggered to mitigate potential brute-force or spoofing attacks?`);
+            }
+        }
+    </script>
+</body>
+</html>
